@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "CampusBite user profile, student contact details, and role verification status",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in student, vendor, or admin views",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "vendor", "admin"],
+          "description": "Active application role"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Student or vendor contact phone number",
+          "maxLength": 24
+        },
+        "studentRegNo": {
+          "type": "string",
+          "description": "Student registration ID or campus hostel/block note",
+          "maxLength": 40
+        },
+        "locationId": {
+          "type": "string",
+          "description": "Selected campus location identifier",
+          "maxLength": 60
+        },
+        "breakMinutes": {
+          "type": "number",
+          "description": "Student break duration in minutes (5-90)"
+        },
+        "vendorStatus": {
+          "type": "string",
+          "enum": ["none", "pending", "approved", "rejected", "suspended"],
+          "description": "Vendor verification lifecycle status managed by administrators"
+        },
+        "vendorOutletId": {
+          "type": "string",
+          "description": "Unique outlet ID assigned to an approved vendor, or unassigned",
+          "maxLength": 60
+        },
+        "vendorApplicationId": {
+          "type": "string",
+          "description": "Associated vendor application document ID",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last profile update",
+          "maxLength": 50
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "locationId",
+        "breakMinutes",
+        "vendorOutletId"
+      ]
+    },
+    "VendorApplication": {
+      "title": "VendorApplication",
+      "description": "Vendor onboarding application submitted for admin review and unique outlet assignment",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "applicantUid": { "type": "string", "maxLength": 128 },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "contactNumber": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "outletName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "outletLocation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "businessDetails": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "suspended"]
+        },
+        "assignedOutletId": { "type": "string", "maxLength": 60 },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": [
+        "id",
+        "applicantUid",
+        "applicantName",
+        "contactNumber",
+        "outletName",
+        "outletLocation",
+        "businessDetails",
+        "status",
+        "assignedOutletId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Outlet": {
+      "title": "Outlet",
+      "description": "Campus food outlet with shared walk-in and online queue capacity",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cuisineSummary": { "type": "string", "maxLength": 200 },
+        "zoneLabel": { "type": "string", "maxLength": 120 },
+        "image": { "type": "string", "maxLength": 300 },
+        "priceRangeLabel": { "type": "string", "maxLength": 40 },
+        "basePrepMinutes": { "type": "number" },
+        "collectionBufferMinutes": { "type": "number" },
+        "maxCapacityPerHour": { "type": "number" },
+        "offlineWalkInWorkload": { "type": "number" },
+        "manualPrepOverrideMinutes": { "type": "number" },
+        "pausedNewOrders": { "type": "boolean" },
+        "operatingHours": { "type": "string", "maxLength": 80 },
+        "lastWalkInUpdatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": [
+        "id",
+        "name",
+        "maxCapacityPerHour",
+        "offlineWalkInWorkload",
+        "pausedNewOrders"
+      ]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Dish available at a campus food outlet",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "outletId": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["Snacks", "Meals", "Beverages", "Quick Noodles"]
+        },
+        "description": { "type": "string", "maxLength": 300 },
+        "priceInr": { "type": "number" },
+        "prepMinutes": { "type": "number" },
+        "image": { "type": "string", "maxLength": 300 },
+        "available": { "type": "boolean" },
+        "estimatedStock": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "outletId",
+        "name",
+        "category",
+        "priceInr",
+        "prepMinutes",
+        "available",
+        "estimatedStock"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Student pre-order tracked through vendor confirmation and pickup",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 24 },
+        "outletId": { "type": "string", "maxLength": 60 },
+        "outletName": { "type": "string", "maxLength": 100 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "studentPhone": { "type": "string", "maxLength": 24 },
+        "studentRegNo": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "totalAmountInr": { "type": "number" },
+        "requestedPickupSlot": { "type": "string", "maxLength": 80 },
+        "estimatedPickupMinutes": { "type": "number" },
+        "estimatedPickupLabel": { "type": "string", "maxLength": 80 },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["pay_at_pickup", "demo_upi"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Vendor Confirmation",
+            "Vendor Confirmed",
+            "Preparing",
+            "Ready for Pickup",
+            "Collected",
+            "Rejected"
+          ]
+        },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "outletId",
+        "outletName",
+        "studentUid",
+        "studentName",
+        "items",
+        "totalAmountInr",
+        "paymentMethod",
+        "status"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped user profile, student contact details, and admin-verified vendor assignment"
+    },
+    "/vendorApplications/{applicationId}": {
+      "schema": { "$ref": "#/entities/VendorApplication" },
+      "description": "Vendor applications defaulting to pending until reviewed and assigned a unique outlet ID by an admin"
+    },
+    "/outlets/{outletId}": {
+      "schema": { "$ref": "#/entities/Outlet" },
+      "description": "Campus food outlets and shared capacity state"
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Menu catalog items scoped per outlet"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Student food pre-orders with contact phone and vendor confirmation status"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CampusBite",
+  "description": "Smart Campus Food Discovery & Queue Management Platform combining break-time student food matching with real-time shared vendor capacity management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,414 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return (isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+        (isSignedIn() &&
+         request.auth.token.email == 'mounichatla145@gmail.com' &&
+         request.auth.token.email_verified == true);
+    }
+
+    function isApprovedVendorForOutlet(outletId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'vendor' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.vendorStatus == 'approved' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.vendorOutletId == outletId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidRole(role) {
+      return role in ['student', 'vendor', 'admin'];
+    }
+
+    function isValidVendorStatus(status) {
+      return status in ['none', 'pending', 'approved', 'rejected', 'suspended'];
+    }
+
+    function isValidApplicationStatus(status) {
+      return status in ['pending', 'approved', 'rejected', 'suspended'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'Pending Vendor Confirmation',
+        'Vendor Confirmed',
+        'Preparing',
+        'Ready for Pickup',
+        'Collected',
+        'Rejected'
+      ];
+    }
+
+    function isValidPaymentMethod(method) {
+      return method in ['pay_at_pickup', 'demo_upi'];
+    }
+
+    function isValidCategory(category) {
+      return category in ['Snacks', 'Meals', 'Beverages', 'Quick Noodles'];
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'role',
+          'locationId',
+          'breakMinutes',
+          'vendorOutletId'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'role',
+          'phone',
+          'studentRegNo',
+          'locationId',
+          'breakMinutes',
+          'vendorStatus',
+          'vendorOutletId',
+          'vendorApplicationId',
+          'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidString(data.displayName, 1, 80) &&
+        isValidRole(data.role) &&
+        (!('phone' in data) || isValidString(data.phone, 0, 24)) &&
+        (!('studentRegNo' in data) || isValidString(data.studentRegNo, 0, 40)) &&
+        isValidString(data.locationId, 1, 60) &&
+        data.breakMinutes is int &&
+        data.breakMinutes >= 5 &&
+        data.breakMinutes <= 90 &&
+        (!('vendorStatus' in data) || isValidVendorStatus(data.vendorStatus)) &&
+        isValidString(data.vendorOutletId, 1, 60) &&
+        (!('vendorApplicationId' in data) || isValidString(data.vendorApplicationId, 0, 128)) &&
+        (!('updatedAt' in data) || isValidString(data.updatedAt, 1, 50));
+    }
+
+    function isSafeSelfUserCreate(data) {
+      return (data.role == 'student' &&
+          (!('vendorStatus' in data) || data.vendorStatus == 'none') &&
+          data.vendorOutletId == 'unassigned') ||
+        (data.role == 'vendor' &&
+          data.vendorStatus == 'pending' &&
+          data.vendorOutletId == 'unassigned');
+    }
+
+    function isSafeSelfUserUpdate(newData, oldData) {
+      return newData.uid == oldData.uid &&
+        newData.role != 'admin' &&
+        (newData.role == oldData.role ||
+          (newData.role == 'student') ||
+          (newData.role == 'vendor' && newData.vendorStatus == 'pending' && newData.vendorOutletId == 'unassigned')) &&
+        newData.vendorOutletId == oldData.vendorOutletId &&
+        (!('vendorStatus' in newData) ||
+          (('vendorStatus' in oldData && newData.vendorStatus == oldData.vendorStatus) ||
+            newData.vendorStatus in ['none', 'pending']));
+    }
+
+    function isValidVendorApplicationShape(data, appId) {
+      return data.keys().hasAll([
+          'id',
+          'applicantUid',
+          'applicantName',
+          'contactNumber',
+          'outletName',
+          'outletLocation',
+          'businessDetails',
+          'status',
+          'assignedOutletId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'applicantUid',
+          'applicantName',
+          'contactNumber',
+          'outletName',
+          'outletLocation',
+          'businessDetails',
+          'status',
+          'assignedOutletId',
+          'reviewNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id == appId &&
+        isValidId(data.applicantUid) &&
+        isValidString(data.applicantName, 2, 80) &&
+        isValidString(data.contactNumber, 7, 24) &&
+        isValidString(data.outletName, 2, 100) &&
+        isValidString(data.outletLocation, 2, 120) &&
+        isValidString(data.businessDetails, 5, 400) &&
+        isValidApplicationStatus(data.status) &&
+        isValidString(data.assignedOutletId, 1, 60) &&
+        (!('reviewNote' in data) || isValidString(data.reviewNote, 0, 300)) &&
+        (!('reviewedBy' in data) || isValidString(data.reviewedBy, 0, 80)) &&
+        isValidString(data.createdAt, 1, 50) &&
+        isValidString(data.updatedAt, 1, 50);
+    }
+
+    function isValidOutlet(data, outletId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'maxCapacityPerHour',
+          'offlineWalkInWorkload',
+          'pausedNewOrders'
+        ]) &&
+        data.id == outletId &&
+        isValidString(data.name, 1, 100) &&
+        data.maxCapacityPerHour is int &&
+        data.maxCapacityPerHour >= 1 &&
+        data.maxCapacityPerHour <= 500 &&
+        data.offlineWalkInWorkload is int &&
+        data.offlineWalkInWorkload >= 0 &&
+        data.offlineWalkInWorkload <= 500 &&
+        data.pausedNewOrders is bool;
+    }
+
+    function isValidMenuItem(data, itemId) {
+      return data.keys().hasAll([
+          'id',
+          'outletId',
+          'name',
+          'category',
+          'priceInr',
+          'prepMinutes',
+          'available',
+          'estimatedStock'
+        ]) &&
+        data.id == itemId &&
+        isValidString(data.outletId, 1, 60) &&
+        isValidString(data.name, 1, 100) &&
+        isValidCategory(data.category) &&
+        data.priceInr is number &&
+        data.priceInr > 0 &&
+        data.priceInr <= 5000 &&
+        data.prepMinutes is int &&
+        data.prepMinutes >= 1 &&
+        data.prepMinutes <= 120 &&
+        data.available is bool &&
+        data.estimatedStock is int &&
+        data.estimatedStock >= 0 &&
+        data.estimatedStock <= 1000;
+    }
+
+    function isValidOrderCreate(data, orderId) {
+      return data.keys().hasAll([
+          'id',
+          'orderNumber',
+          'outletId',
+          'outletName',
+          'studentUid',
+          'studentName',
+          'items',
+          'totalAmountInr',
+          'requestedPickupSlot',
+          'estimatedPickupMinutes',
+          'estimatedPickupLabel',
+          'paymentMethod',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'orderNumber',
+          'outletId',
+          'outletName',
+          'studentUid',
+          'studentName',
+          'studentPhone',
+          'studentRegNo',
+          'items',
+          'totalAmountInr',
+          'requestedPickupSlot',
+          'estimatedPickupMinutes',
+          'estimatedPickupLabel',
+          'paymentMethod',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'vendorNote',
+          'delayReason',
+          'delayedByMinutes',
+          'suggestedAlternateSlot'
+        ]) &&
+        data.id == orderId &&
+        data.studentUid == request.auth.uid &&
+        isValidString(data.orderNumber, 2, 24) &&
+        isValidString(data.outletId, 1, 60) &&
+        isValidString(data.outletName, 1, 100) &&
+        isValidString(data.studentName, 1, 80) &&
+        (!('studentPhone' in data) || isValidString(data.studentPhone, 0, 24)) &&
+        (!('studentRegNo' in data) || isValidString(data.studentRegNo, 0, 40)) &&
+        data.items is list &&
+        data.items.size() >= 1 &&
+        data.items.size() <= 30 &&
+        data.totalAmountInr is number &&
+        data.totalAmountInr > 0 &&
+        data.totalAmountInr <= 25000 &&
+        isValidString(data.requestedPickupSlot, 1, 80) &&
+        data.estimatedPickupMinutes is number &&
+        data.estimatedPickupMinutes >= 1 &&
+        data.estimatedPickupMinutes <= 180 &&
+        isValidString(data.estimatedPickupLabel, 1, 80) &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.status == 'Pending Vendor Confirmation' &&
+        isValidString(data.createdAt, 1, 50) &&
+        isValidString(data.updatedAt, 1, 50);
+    }
+
+    function isValidOrderUpdate(newData, oldData) {
+      return newData.id == oldData.id &&
+        newData.orderNumber == oldData.orderNumber &&
+        newData.outletId == oldData.outletId &&
+        newData.studentUid == oldData.studentUid &&
+        newData.createdAt == oldData.createdAt &&
+        isValidOrderStatus(newData.status) &&
+        isValidString(newData.updatedAt, 1, 50) &&
+        newData.totalAmountInr == oldData.totalAmountInr &&
+        !(oldData.status in ['Collected', 'Rejected']);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        (isAdmin() || (isOwner(userId) && isSafeSelfUserCreate(incoming())));
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        (isAdmin() || (isOwner(userId) && isSafeSelfUserUpdate(incoming(), existing())));
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /vendorApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && isSignedIn() && (
+        existing().applicantUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.applicantUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(applicationId) &&
+        isSignedIn() &&
+        isValidVendorApplicationShape(incoming(), applicationId) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().assignedOutletId == 'unassigned';
+      allow update: if isValidId(applicationId) &&
+        isAdmin() &&
+        isValidVendorApplicationShape(incoming(), applicationId) &&
+        incoming().id == existing().id &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'assignedOutletId',
+          'reviewNote',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    match /outlets/{outletId} {
+      allow get: if isValidId(outletId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(outletId) && isAdmin() && isValidOutlet(incoming(), outletId);
+      allow update: if isValidId(outletId) &&
+        isValidOutlet(incoming(), outletId) &&
+        (isAdmin() || isApprovedVendorForOutlet(outletId));
+      allow delete: if isValidId(outletId) && isAdmin();
+    }
+
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(itemId) &&
+        isValidMenuItem(incoming(), itemId) &&
+        (isAdmin() || isApprovedVendorForOutlet(incoming().outletId));
+      allow update: if isValidId(itemId) &&
+        isValidMenuItem(incoming(), itemId) &&
+        incoming().outletId == existing().outletId &&
+        (isAdmin() || isApprovedVendorForOutlet(existing().outletId));
+      allow delete: if isValidId(itemId) && (isAdmin() || isApprovedVendorForOutlet(existing().outletId));
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().studentUid == request.auth.uid ||
+        isApprovedVendorForOutlet(existing().outletId) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.studentUid == request.auth.uid ||
+        isApprovedVendorForOutlet(resource.data.outletId) ||
+        isAdmin()
+      );
+      allow create: if isValidId(orderId) && isSignedIn() && isValidOrderCreate(incoming(), orderId);
+      allow update: if isValidId(orderId) &&
+        isSignedIn() &&
+        isValidOrderUpdate(incoming(), existing()) &&
+        (isAdmin() || isApprovedVendorForOutlet(existing().outletId)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'updatedAt',
+          'estimatedPickupLabel',
+          'estimatedPickupMinutes',
+          'vendorNote',
+          'delayReason',
+          'delayedByMinutes',
+          'suggestedAlternateSlot'
+        ]);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
